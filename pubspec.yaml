@@ -1,0 +1,35 @@
+name: just_traffic_kit
+description: "City traffic for just_game_engine in 3D: roads drawn as splines become a lane graph with junctions, traffic lights, stop and give-way signs, and cars that spawn round the player, follow the rules, change lanes and react, driving on physics near the player and on rails further off."
+version: 0.1.0
+publish_to: none
+homepage: https://engine.justunknown.com/
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.47.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_game_engine: ^2.0.0
+  # Roads are the world builder kit's splines (and its spline tools draw them).
+  just_world_builder_kit: ^0.2.2-beta.1
+  # The editor's Traffic designer (package:just_traffic_kit/editor.dart).
+  just_editor_core: ^0.2.0
+  just_signals: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Its editor tests run the editor's designer.
+  just_game_engine_editor: ^0.2.0
+
+# Its tests drive cars on Jolt; an app says the same in its pubspec.
+hooks:
+  user_defines:
+    just_jolt:
+      build: true
+
+flutter:
+  uses-material-design: true
