@@ -1,0 +1,68 @@
+{
+  "author": {
+    "name": "Just Unknown",
+    "url": "https://justunknown.com"
+  },
+  "category": "kits",
+  "dependencies": {
+    "just_world_builder_kit": "^0.3.0-beta.1"
+  },
+  "description": "City traffic for just_game_engine in 3D: roads drawn as splines become a lane graph with junctions, traffic lights, stop and give-way signs, and cars that spawn round the player, follow the rules, change lanes and react, driving on physics near the player and on rails further off. In 3-D: on Windows, macOS, Linux, Android and iOS (3-D does not run on the web).",
+  "editor": {
+    "editorOnlyLibraries": [
+      "editor.dart",
+      "src/editor/"
+    ],
+    "modules": [
+      {
+        "class": "TrafficModule",
+        "library": "package:just_traffic_kit/editor.dart",
+        "order": 13
+      }
+    ]
+  },
+  "id": "just_traffic_kit",
+  "kind": "kit",
+  "license": {
+    "file": "LICENSE",
+    "spdx": "BSD-3-Clause"
+  },
+  "name": "Traffic Kit",
+  "previews": [],
+  "requires": {
+    "just_game_engine": "^2.1.0",
+    "just_game_engine_editor": "^0.2.0"
+  },
+  "runtime": {
+    "componentTypes": [
+      "Junction3DComponent",
+      "Road3DComponent",
+      "TrafficCar3DComponent",
+      "TrafficObstacle3DComponent",
+      "TrafficSettings3DComponent"
+    ],
+    "extensions": [
+      {
+        "const": "TrafficKit.extension",
+        "library": "package:just_traffic_kit/just_traffic_kit.dart",
+        "order": 25
+      }
+    ],
+    "setup": {
+      "file": "lib/game/game_boot.dart",
+      "snippet": "// The kit's roads and cars are 3-D: EngineConfig(services: [Graphics3D(),\n// Physics3D()]). Its extension installs the world builder kit's.\nTrafficKit.systems(engine).forEach(engine.world.addSystem);\n// After each level is loaded, before the game runs: the cars' prefabs read.\nawait SceneLoader.loadAsset(engine.world, level);\nawait TrafficKit.ready(engine.world);"
+    }
+  },
+  "schema": 1,
+  "stage": "beta",
+  "summary": "City traffic in 3-D: roads, junctions, lights and cars that follow the rules.",
+  "tags": [
+    "3d",
+    "traffic",
+    "cars",
+    "roads",
+    "city",
+    "ai"
+  ],
+  "version": "0.1.0-beta.1"
+}

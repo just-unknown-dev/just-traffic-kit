@@ -1,8 +1,6 @@
 # Changelog
 
-## 0.1.0
-
-Not yet published.
+## 0.1.0-beta.1
 
 ### Added
 
