@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0-beta.1
+
+Requires just_world_builder_kit ^0.4.0-beta.1.
+
+### Added
+
+- `CarLights3DComponent`: where a car's head and tail lights are and how big they glow (the left ones; the right ones mirror them). A car whose lamps sit back from the ends of its collider (a rounded nose, lamps in the wings) carries one in its prefab. Without it they go at the ends of its collider's box, as before.
+
+### Fixed
+
+- Cars on physics no longer cut their turns. They steered by pure pursuit from their middle, a formula for the rear axle, so their backs swung in: 0.7 m into a right turn at a 4 m kerb corner, a long car's side over the kerb and into people waiting there. They steer from the rear axle now (`TrafficCar3DComponent.rearAxle`, from the wheeled vehicle's rear wheels): 0.1 m in a right turn, nothing in a left one.
+
 ## 0.1.0-beta.1
 
 ### Added

@@ -69,7 +69,7 @@ abstract final class TrafficKit {
   }
 
   /// How they are saved, loaded and shown.
-  static List<ComponentDefinition> get definitions => [road, junction, settings, obstacle];
+  static List<ComponentDefinition> get definitions => [road, junction, settings, obstacle, carLights];
 
   /// The field types they save through beyond the engine's own.
   static List<FieldType> get fieldTypes => const [_side, _control, _phasing];
@@ -108,6 +108,12 @@ abstract final class TrafficKit {
 
   static FieldDefinition _enum<T extends Component, E extends Enum>(String name, EnumFieldType<E> type, E Function(T c) read, void Function(T c, E v) write) =>
       FieldDefinition(name: name, kind: type, read: (c) => read(c as T), write: (c, v) => write(c as T, v as E));
+
+  static FieldDefinition _vector3<T extends Component>(String name, Vector3 Function(T c) read, void Function(T c, Vector3 v) write) =>
+      FieldDefinition(name: name, kind: FieldTypes.vector3, read: (c) => Vector3.copy(read(c as T)), write: (c, v) => write(c as T, Vector3.copy(v as Vector3)));
+
+  static FieldDefinition _vector2<T extends Component>(String name, Vector2 Function(T c) read, void Function(T c, Vector2 v) write) =>
+      FieldDefinition(name: name, kind: FieldTypes.vector2, read: (c) => Vector2.copy(read(c as T)), write: (c, v) => write(c as T, Vector2.copy(v as Vector2)));
 
   /// [Road3DComponent].
   static ComponentDefinition<Road3DComponent> get road => ComponentDefinition<Road3DComponent>(
@@ -279,6 +285,33 @@ abstract final class TrafficKit {
       _decimal<TrafficObstacle3DComponent>('halfWidth', (c) => c.halfWidth, (c, v) => c.halfWidth = v),
       _bool<TrafficObstacle3DComponent>('stuck', (c) => c.stuck, (c, v) => c.stuck = v),
       _bool<TrafficObstacle3DComponent>('enabled', (c) => c.enabled, (c, v) => c.enabled = v),
+    ],
+  );
+
+  /// [CarLights3DComponent].
+  static ComponentDefinition<CarLights3DComponent> get carLights => ComponentDefinition<CarLights3DComponent>(
+    type: 'CarLights3DComponent',
+    id: 'traffic_car_lights_3d_4b8e21c6',
+    create: CarLights3DComponent.new,
+    hints: ComponentHints(
+      dimensions: Dimensions.threeD,
+      name: 'Car Lights',
+      group: _group,
+      description: "Where a car's head and tail lights are, the left ones (the right ones mirror them): without it they go at the ends of its collider.",
+      icon: Icons.highlight,
+      accentColor: _accent,
+      fields: {
+        'headlight': const FieldHint(label: 'Headlight', description: 'The left one: +X its left, -Z its front, +Y down.'),
+        'taillight': const FieldHint(label: 'Tail light', description: 'The left one.'),
+        'headlightSize': const FieldHint(label: 'Headlight size', description: 'Width and height, metres.'),
+        'taillightSize': const FieldHint(label: 'Tail light size', description: 'Width and height, metres.'),
+      },
+    ),
+    fields: [
+      _vector3<CarLights3DComponent>('headlight', (c) => c.headlight, (c, v) => c.headlight = v),
+      _vector3<CarLights3DComponent>('taillight', (c) => c.taillight, (c, v) => c.taillight = v),
+      _vector2<CarLights3DComponent>('headlightSize', (c) => c.headlightSize, (c, v) => c.headlightSize = v),
+      _vector2<CarLights3DComponent>('taillightSize', (c) => c.taillightSize, (c, v) => c.taillightSize = v),
     ],
   );
 }

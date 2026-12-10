@@ -211,7 +211,7 @@ void main() {
     expect(drivingOnPhysics, greaterThan(600), reason: 'physics cars drove on their wheels');
     expect(onGround, lessThan(onRoad * 0.02 + 1), reason: 'wheels on the road ($onRoad), not the ground under it ($onGround)');
     // Over a metre off its lane's middle only while changing lanes.
-    // (1.9% here: just out of turns, as a car straightens.)
+    // (2.5% here: just out of turns, as a car straightens.)
     expect(offLane / laneSamples, lessThan(0.04), reason: 'physics cars held their lanes');
     // ignore: avoid_print
     print('cars up to $maxCars, physics up to $maxPhysics, closest physics pair ${tight.toStringAsFixed(2)} m, '

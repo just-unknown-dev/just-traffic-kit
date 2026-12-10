@@ -39,7 +39,7 @@ The app builds Jolt (`hooks: user_defines: just_jolt: build: true`).
   - most cars, reach and physics distance (0 for the platform's);
   - a seed;
   - a horn sound;
-  - whether the street's lights are on (`lightsOn`, at night): street lamps lit, cars' head and tail lights. Brake lights show either way.
+  - whether the street's lights are on (`lightsOn`, at night): street lamps lit, cars' head and tail lights. Brake lights show either way. A car's lamps go at the ends of its collider's box, or where its prefab's `CarLights3DComponent` puts them (a rounded nose, lamps in the wings).
 
 ## In the editor
 

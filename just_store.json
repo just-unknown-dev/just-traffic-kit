@@ -5,7 +5,7 @@
   },
   "category": "kits",
   "dependencies": {
-    "just_world_builder_kit": "^0.3.0-beta.1"
+    "just_world_builder_kit": "^0.4.0-beta.1"
   },
   "description": "City traffic for just_game_engine in 3D: roads drawn as splines become a lane graph with junctions, traffic lights, stop and give-way signs, and cars that spawn round the player, follow the rules, change lanes and react, driving on physics near the player and on rails further off. In 3-D: on Windows, macOS, Linux, Android and iOS (3-D does not run on the web).",
   "editor": {
@@ -35,6 +35,7 @@
   },
   "runtime": {
     "componentTypes": [
+      "CarLights3DComponent",
       "Junction3DComponent",
       "Road3DComponent",
       "TrafficCar3DComponent",
@@ -64,5 +65,5 @@
     "city",
     "ai"
   ],
-  "version": "0.1.0-beta.1"
+  "version": "0.2.0-beta.1"
 }

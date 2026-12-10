@@ -463,6 +463,7 @@ class TrafficSystem extends System implements OriginShiftListener {
       c
         ..wheelRadius = vehicle.frontWheelRadius
         ..wheelbase = (vehicle.rearWheel.z - vehicle.frontWheel.z).abs()
+        ..rearAxle = vehicle.rearWheel.z
         ..maxSteer = vehicle.maxSteerAngle
         ..frontHang = vehicle.frontWheel.y + hang
         ..rearHang = vehicle.rearWheel.y + hang
@@ -555,13 +556,15 @@ class TrafficSystem extends System implements OriginShiftListener {
   }
 
   /// The steering angle (radians, positive right) that takes a car with
-  /// [wheelbase] at [t] through [target], [lookahead] ahead (pure pursuit).
-  double _steerTowards(TransformComponent t, Vector3 target, double lookahead, double wheelbase) {
+  /// [wheelbase] at [t] through [target], [lookahead] ahead (pure pursuit),
+  /// measured from [from] metres behind its origin (its rear axle, where
+  /// the formula holds).
+  double _steerTowards(TransformComponent t, Vector3 target, double lookahead, double wheelbase, {double from = 0}) {
     t.rotationInto(_rot);
     _q.setValues(0, 0, -1);
     _rot.rotate(_q); // forward
     final fx = _q.x, fz = _q.z;
-    final dx = target.x - t.position.x, dz = target.z - t.position.z;
+    final dx = target.x - (t.position.x - fx * from), dz = target.z - (t.position.z - fz * from);
     // Right of forward: (fz, -fx) level.
     final side = dx * fz + dz * -fx;
     final ahead = dx * fx + dz * fz;
@@ -680,10 +683,12 @@ class TrafficSystem extends System implements OriginShiftListener {
     final t = e.getComponent<TransformComponent>()!;
     final v = car.speed;
     // Looking close keeps it from cutting corners on to the kerb; further
-    // at speed keeps it steady.
+    // at speed keeps it steady. Pursued from its rear axle, which the
+    // formula steers: from its middle it cut every turn (0.7 m into a
+    // right turn), its back swinging in, a long car's on to the kerb.
     final look = (2.5 + v * 0.45).clamp(3.5, 14.0);
-    sim.pointAhead(car, look, _p);
-    final steer = _steerTowards(t, _p, look, c.wheelbase);
+    sim.pointAhead(car, look - c.rearAxle, _p);
+    final steer = _steerTowards(t, _p, look, c.wheelbase, from: c.rearAxle);
     final want = math.max(0.0, v + car.accel * 0.8);
     final err = want - v;
     var throttle = 0.0, brake = 0.0;

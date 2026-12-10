@@ -217,13 +217,16 @@ final class CarLightsRenderProvider extends RenderProvider<TrafficSettings3DComp
       if (t == null) return;
       t.localToWorldInto(carWorld);
       final m = toLocal * carWorld;
+      // Its own lamps, or at the ends of its box. Its front is -Z; +Y is
+      // down.
+      final own = e.getComponent<CarLights3DComponent>();
       final x = size.x / 2 - 0.24;
-      // Its front is -Z; +Y is down.
-      final front = at.z - size.z / 2 - 0.03, back = at.z + size.z / 2 + 0.03;
-      final yHead = at.y + size.y * 0.15, yTail = at.y - size.y * 0.02;
+      final head = own?.headlight ?? Vector3(x, at.y + size.y * 0.15, at.z - size.z / 2 - 0.03);
+      final tail = own?.taillight ?? Vector3(x, at.y - size.y * 0.02, at.z + size.z / 2 + 0.03);
+      final headSize = own?.headlightSize ?? Vector2(0.26, 0.13), tailSize = own?.taillightSize ?? Vector2(0.24, 0.12);
       for (final s in [-1.0, 1.0]) {
-        if (on) heads.add(m * _lampAt(x * s, yHead, front, forward: true));
-        (braking ? brakes : tails).add(m * _lampAt(x * s, yTail, back, forward: false, w: 0.24, h: 0.12));
+        if (on) heads.add(m * _lampAt(head.x * s, head.y, head.z, forward: true, w: headSize.x, h: headSize.y));
+        (braking ? brakes : tails).add(m * _lampAt(tail.x * s, tail.y, tail.z, forward: false, w: tailSize.x, h: tailSize.y));
       }
     }
 
@@ -251,7 +254,7 @@ final class CarLightsRenderProvider extends RenderProvider<TrafficSettings3DComp
     }
   }
 
-  static Matrix4 _lampAt(double px, double py, double pz, {required bool forward, double w = 0.26, double h = 0.13}) {
+  static Matrix4 _lampAt(double px, double py, double pz, {required bool forward, required double w, required double h}) {
     final m = Matrix4.identity()..setTranslationRaw(px, py, pz);
     // Facing -Z: turned half round the up axis.
     if (forward) m.rotateY(3.141592653589793);

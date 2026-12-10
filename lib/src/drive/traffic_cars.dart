@@ -57,6 +57,32 @@ class TrafficObstacle3DComponent extends Component {
   final List<TrafficAgent> agents = [];
 }
 
+/// Where a car's head and tail lights are: put it on a car whose lamps sit
+/// back from the ends of its collider (a rounded nose, lamps in the wings).
+/// Without it they go at the ends of its collider's box.
+class CarLights3DComponent extends Component {
+  /// Lamps at [headlight] and [taillight], [headlightSize] and
+  /// [taillightSize] across.
+  CarLights3DComponent({Vector3? headlight, Vector3? taillight, Vector2? headlightSize, Vector2? taillightSize})
+    : headlight = headlight ?? Vector3(0.6, -0.7, -2.1),
+      taillight = taillight ?? Vector3(0.65, -0.85, 2.1),
+      headlightSize = headlightSize ?? Vector2(0.26, 0.13),
+      taillightSize = taillightSize ?? Vector2(0.24, 0.12);
+
+  /// Its left headlight's middle, in its own space (+X its left, -Z its
+  /// front, +Y down; before scale), metres. The right one mirrors it.
+  Vector3 headlight;
+
+  /// Its left tail light's middle; the right one mirrors it.
+  Vector3 taillight;
+
+  /// How wide and tall each headlight glows, metres.
+  Vector2 headlightSize;
+
+  /// How wide and tall each tail light glows, metres.
+  Vector2 taillightSize;
+}
+
 /// A traffic car: the traffic system adds it to each car it spawns.
 class TrafficCar3DComponent extends Component {
   /// The car [car], made from [prefab].
@@ -83,6 +109,10 @@ class TrafficCar3DComponent extends Component {
   /// distance between its axles.
   double wheelSpin = 0, wheelRadius = 0.35, wheelbase = 2.6;
 
+  /// How far behind its origin its rear axle is, metres: where it steers
+  /// from on physics.
+  double rearAxle = 1.3;
+
   /// How hard its front wheels may steer, radians.
   double maxSteer = 0.55;
 
@@ -106,8 +136,8 @@ class TrafficCar3DComponent extends Component {
   /// them each step.
   bool lightsOn = false, braking = false;
 
-  /// Its body's box (size and middle, its own space): where its lights go.
-  /// Set when it is made.
+  /// Its body's box (size and middle, its own space): where its lights go
+  /// when it has no [CarLights3DComponent]. Set when it is made.
   final Vector3 lightBox = Vector3(1.8, 1.2, 4.4), lightBoxAt = Vector3(0, -0.8, 0);
 }
 
