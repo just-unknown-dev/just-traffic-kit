@@ -7,6 +7,51 @@ import 'package:just_game_engine/just_game_engine.dart';
 import '../network/traffic_network.dart';
 import '../roads/traffic_components.dart';
 
+/// Numbers added one after another: a list of doubles boxes each.
+final class _Numbers {
+  Float64List _data = Float64List(96);
+  int length = 0;
+
+  double operator [](int i) => _data[i];
+  void operator []=(int i, double v) => _data[i] = v;
+
+  void _room(int more) {
+    if (length + more > _data.length) _data = Float64List(_data.length * 2)..setRange(0, length, _data);
+  }
+
+  void add2(double a, double b) {
+    _room(2);
+    _data[length++] = a;
+    _data[length++] = b;
+  }
+
+  void add3(double a, double b, double c) {
+    _room(3);
+    _data[length++] = a;
+    _data[length++] = b;
+    _data[length++] = c;
+  }
+
+  Float32List floats() => Float32List(length)..setRange(0, length, _data);
+}
+
+/// Points' numbers added one after another.
+final class _Indices {
+  Uint32List _data = Uint32List(96);
+  int length = 0;
+
+  int operator [](int i) => _data[i];
+
+  void add3(int a, int b, int c) {
+    if (length + 3 > _data.length) _data = Uint32List(_data.length * 2)..setRange(0, length, _data);
+    _data[length++] = a;
+    _data[length++] = b;
+    _data[length++] = c;
+  }
+
+  Uint32List taken() => _data.sublist(0, length);
+}
+
 /// One colour's triangles of a road or junction, in its entity's space.
 final class RoadMeshPart {
   RoadMeshPart(this.color, {this.shadows = false, this.emissive = 0});
@@ -20,8 +65,8 @@ final class RoadMeshPart {
   /// How brightly it glows (a lit lamp), 0 for not.
   final double emissive;
 
-  final List<double> _p = [], _n = [], _uv = [];
-  final List<int> _i = [];
+  final _Numbers _p = _Numbers(), _n = _Numbers(), _uv = _Numbers();
+  final _Indices _i = _Indices();
 
   /// How many points it has.
   int get vertexCount => _p.length ~/ 3;
@@ -30,9 +75,9 @@ final class RoadMeshPart {
   int get triangleCount => _i.length ~/ 3;
 
   int _vertex(Vector3 p, Vector3 n, double u, double v) {
-    _p.addAll([p.x, p.y, p.z]);
-    _n.addAll([n.x, n.y, n.z]);
-    _uv.addAll([u, v]);
+    _p.add3(p.x, p.y, p.z);
+    _n.add3(n.x, n.y, n.z);
+    _uv.add2(u, v);
     return vertexCount - 1;
   }
 
@@ -47,9 +92,9 @@ final class RoadMeshPart {
     final gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
     final facing = gx * n[a * 3] + gy * n[a * 3 + 1] + gz * n[a * 3 + 2];
     if (facing > 0) {
-      _i.addAll([a, c, b]);
+      _i.add3(a, c, b);
     } else {
-      _i.addAll([a, b, c]);
+      _i.add3(a, b, c);
     }
   }
 
@@ -60,16 +105,16 @@ final class RoadMeshPart {
   }
 
   /// Its points, x y z each.
-  Float32List get positions => Float32List.fromList(_p);
+  Float32List get positions => _p.floats();
 
   /// Its normals.
-  Float32List get normals => Float32List.fromList(_n);
+  Float32List get normals => _n.floats();
 
   /// Its texture coordinates.
-  Float32List get uvs => Float32List.fromList(_uv);
+  Float32List get uvs => _uv.floats();
 
   /// Its triangles.
-  Uint32List get indices => Uint32List.fromList(_i);
+  Uint32List get indices => _i.taken();
 
   void _transform(Matrix4 m) {
     final v = Vector3.zero(), o = Vector3.zero();
@@ -156,22 +201,28 @@ final class RoadMeshData {
     for (final p in parts) {
       p._transform(worldToLocal);
     }
-    final pos = <double>[];
-    final idx = <int>[];
+    var points = 0, corners = 0;
     for (final p in solidParts) {
-      final base = pos.length ~/ 3;
-      pos.addAll(p._p);
+      points += p._p.length;
+      corners += p._i.length;
+    }
+    final pos = Float32List(points), idx = Uint32List(corners);
+    var at = 0, to = 0;
+    for (final p in solidParts) {
+      final base = at ~/ 3;
+      for (var k = 0; k < p._p.length; k++) {
+        pos[at++] = p._p[k];
+      }
       // Wound the other way round from the drawn mesh: physics reads a
       // triangle's front the other way, and a wheel's ground test ignores
       // back faces (a road wound as drawn lets wheels fall through it).
       for (var t = 0; t < p._i.length; t += 3) {
-        idx
-          ..add(base + p._i[t])
-          ..add(base + p._i[t + 2])
-          ..add(base + p._i[t + 1]);
+        idx[to++] = base + p._i[t];
+        idx[to++] = base + p._i[t + 2];
+        idx[to++] = base + p._i[t + 1];
       }
     }
-    solid = SolidMesh(Float32List.fromList(pos), Uint32List.fromList(idx));
+    solid = SolidMesh(pos, idx);
   }
 }
 

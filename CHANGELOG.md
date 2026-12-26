@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A road or a junction is one draw, and one for its shadow, however many colours it has: they are in its vertices. Until now each colour was a draw of its own.
+- Lamp posts and signs are drawn as far off as their lamps, 500 m (further through a narrower view); beyond, they are a fraction of a pixel across.
+- A straight street is a few cross-sections rather than twelve for each of its spline's segments, to draw, to collide with and to drive along; a bend has as many as it needs to stay within a millimetre.
+- A city's roads are built in less than half the time.
+- The roads are looked over for changes a few each step rather than all of them every step. A road changed while the game runs is built again within half a second; at once while it is paused, and when a road or a junction comes, goes or is switched on or off.
+
+### Fixed
+
+- Cars someone else destroyed (a level cleared, a game that took a wreck away) are let go: they were taken out of the pool and spawned again, or driven on, and that threw.
+- A road moved in the same step as the floating origin is built again.
+
 ## 0.2.0-beta.1
 
 Requires just_world_builder_kit ^0.4.0-beta.1.

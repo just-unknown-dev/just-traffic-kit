@@ -24,6 +24,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Its road tests draw on the GPU device that draws nothing.
+  just_graphics_engine: any
   # Its editor tests run the editor's designer.
   just_game_engine_editor: ^0.2.0
 

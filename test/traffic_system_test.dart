@@ -103,6 +103,11 @@ Map<String, Object?> _carPrefab() {
     physics.dispose();
     context.dispose();
   });
+  return (world, _streets(world, n: n, block: block, lanes: lanes, maxCars: maxCars));
+}
+
+/// That city's streets, ground and settings, and the player in it.
+Entity _streets(World world, {int n = 2, double block = 100, int lanes = 2, int maxCars = 24}) {
   world.createEntityWithComponents([
     TransformComponent(position: Vector3(n * block / 2, 0.5, n * block / 2)),
     Collider3DComponent(size: Vector3(n * block + 200, 1, n * block + 200)),
@@ -128,11 +133,10 @@ Map<String, Object?> _carPrefab() {
       if (k < n) street(at(i, k), at(i, k + 1));
     }
   }
-  final player = world.createEntityWithComponents([
+  return world.createEntityWithComponents([
     TransformComponent(position: at(1, 1) + Vector3(0, -1, 0)),
     StreamingSourceComponent(),
   ], name: 'Player');
-  return (world, player);
 }
 
 void main() {
@@ -315,6 +319,77 @@ void main() {
     expect(cars.every((c) => c.lightsOn), isTrue);
     expect(braked, isTrue, reason: 'someone braked at the lights');
     expect(cars.first.lightBox.z, closeTo(4.2, 1e-9), reason: 'its lights at its collider');
+  });
+
+  test('a road changed while the game runs is built again within half a second, and at once while paused', () async {
+    final (world, _) = _city(maxCars: 8);
+    world.update(_dt);
+    await TrafficKit.ready(world);
+    final traffic = world.getSystem<TrafficSystem>()!;
+    var net = traffic.network!;
+    for (var i = 0; i < 90; i++) {
+      world.update(_dt);
+    }
+    expect(traffic.network, same(net), reason: 'nothing changed');
+
+    final streets = [...world.query(const [Road3DComponent])];
+    for (final e in [streets.first, streets.last]) {
+      e.getComponent<Road3DComponent>()!.laneWidth += 0.1;
+      for (var i = 0; i < 31 && identical(traffic.network, net); i++) {
+        world.update(_dt);
+      }
+      expect(traffic.network, isNot(same(net)), reason: '${e.name} is wider');
+      net = traffic.network!;
+    }
+
+    // Moved in the very step the world shifts: neither hides the other.
+    final junction = world.query(const [Junction3DComponent]).first;
+    junction.getComponent<TransformComponent>()!.position.y += 0.01;
+    world.floatingOrigin.shift(Vector3(512, 0, 0));
+    world.update(0);
+    expect(traffic.network, isNot(same(net)));
+    net = traffic.network!;
+    world.update(0);
+    expect(traffic.network, same(net));
+
+    streets.first.getComponent<TransformComponent>()!.eulerY = 0.001;
+    world.update(0);
+    expect(traffic.network, isNot(same(net)));
+    net = traffic.network!;
+
+    streets.last.isActive = false;
+    world.update(_dt);
+    expect(traffic.network, isNot(same(net)), reason: 'one less: seen the next step');
+    expect(traffic.network!.roads, hasLength(net.roads.length - 1));
+  });
+
+  test('cars someone destroyed are let go, and a level cleared under the traffic leaves none behind', () async {
+    final (world, _) = _city(maxCars: 16);
+    world.update(_dt);
+    await TrafficKit.ready(world);
+    final traffic = world.getSystem<TrafficSystem>()!;
+    for (var i = 0; i < 60 * 3; i++) {
+      world.update(_dt);
+    }
+    final gone = traffic.cars.first;
+    final car = gone.getComponent<TrafficCar3DComponent>()!.car;
+    world.destroyEntity(gone);
+    world.update(_dt);
+    expect(traffic.cars, isNot(contains(gone)));
+    expect(traffic.sim!.cars, isNot(contains(car)));
+
+    // All of them, those kept for spawning again too.
+    traffic.clear();
+    world.destroyAllEntities();
+    world.update(_dt);
+    expect(traffic.cars, isEmpty);
+    expect(traffic.network!.roads, isEmpty);
+    _streets(world);
+    for (var i = 0; i < 60 * 3; i++) {
+      world.update(_dt);
+    }
+    expect(traffic.cars, isNotEmpty);
+    expect(traffic.cars.every((e) => e.isAlive), isTrue);
   });
 
   test('a horn is heard when a car is stuck behind a parked van', () async {

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
@@ -10,16 +11,17 @@ import '../network/traffic_signals.dart';
 import '../roads/traffic_components.dart';
 import 'road_mesh.dart';
 
-/// Plain materials by colour, made on one renderer's device.
+/// Plain materials by colour, made on one renderer's device: one set for
+/// all the kit draws there, so a road and a junction can share a material.
 final class _Materials {
-  final Map<int, GpuMaterial> _byKey = {};
-  ModelUploader? _uploader;
+  static final Expando<_Materials> _on = Expando();
 
-  GpuMaterial of(RenderProviderContext context, Color color, {double emissive = 0}) {
-    if (!identical(_uploader, context.uploader)) {
-      _byKey.clear();
-      _uploader = context.uploader;
-    }
+  final Map<int, GpuMaterial> _byKey = {};
+
+  static GpuMaterial of(RenderProviderContext context, Color color, {double emissive = 0}) =>
+      (_on[context.uploader] ??= _Materials())._of(context, color, emissive);
+
+  GpuMaterial _of(RenderProviderContext context, Color color, double emissive) {
     final key = color.toARGB32() ^ (emissive > 0 ? 0x5A5A5A5A ^ (emissive * 16).round() : 0);
     return _byKey[key] ??= context.uploader.material(_data(color, emissive));
   }
@@ -36,9 +38,42 @@ final class _Materials {
   }
 }
 
-GpuPrimitive _upload(RenderProviderContext context, RoadMeshPart part) => context.uploader.uploadPrimitive(
-  Shape3DMesh(positions: part.positions, normals: part.normals, uvs: part.uvs, indices: part.indices).toPrimitive(),
-);
+/// [parts] as one mesh, each part's colour in its vertices: a road drawn in
+/// one call, not one a colour.
+PrimitiveData _merged(List<RoadMeshPart> parts) {
+  var vertices = 0, indices = 0;
+  for (final p in parts) {
+    vertices += p.vertexCount;
+    indices += p.triangleCount * 3;
+  }
+  final positions = Float32List(vertices * 3), normals = Float32List(vertices * 3);
+  final uvs = Float32List(vertices * 2);
+  final index = Uint32List(indices);
+  var v = 0, i = 0;
+  for (final p in parts) {
+    positions.setAll(v * 3, p.positions);
+    normals.setAll(v * 3, p.normals);
+    uvs.setAll(v * 2, p.uvs);
+    for (final k in p.indices) {
+      index[i++] = v + k;
+    }
+    v += p.vertexCount;
+  }
+  final out = Shape3DMesh(positions: positions, normals: normals, uvs: uvs, indices: index).toPrimitive();
+  v = 0;
+  for (final p in parts) {
+    final (r, g, b) = LinearColor.of(p.color);
+    for (var k = 0; k < p.vertexCount; k++, v++) {
+      // Position, normal, tangent and texture coordinates come before it.
+      final o = v * kVertexFloats + 12;
+      out.vertices
+        ..[o] = r
+        ..[o + 1] = g
+        ..[o + 2] = b;
+    }
+  }
+  return out;
+}
 
 /// A unit square facing +Z, made once a renderer's device.
 final class _Lamp {
@@ -60,19 +95,63 @@ final class _Lamp {
   }
 }
 
-/// A road's or junction's still parts, uploaded once a mesh and device.
-typedef _Uploaded = (RoadMeshData, ModelUploader, List<(GpuPrimitive, RoadMeshPart)>);
+/// One mesh of a road's or junction's still parts: its material's colour
+/// and glow, whether it casts shadows, and when it is too small to draw.
+typedef _Piece = ({GpuPrimitive primitive, Color color, double emissive, bool shadows, ProvidedLod? lod});
 
-List<(GpuPrimitive, RoadMeshPart)> _partsOf(Expando<_Uploaded> cache, Object owner, RoadMeshData mesh, RenderProviderContext context) {
-  var parts = cache[owner];
-  if (parts == null || !identical(parts.$1, mesh) || !identical(parts.$2, context.uploader)) {
-    parts = (mesh, context.uploader, [
-      for (final part in mesh.parts)
-        if (part.triangleCount > 0) (_upload(context, part), part),
-    ]);
-    cache[owner] = parts;
+/// How far off posts are drawn, metres: as far as their lamps, where one is
+/// a fraction of a pixel across.
+const double _postReach = 500;
+
+/// Draws [primitive]'s posts as far as [_postReach] in a view 60 degrees
+/// high; a narrower one (a scope) sees them further off.
+ProvidedLod _posts(GpuPrimitive primitive) {
+  final size = primitive.bounds.max - primitive.bounds.min;
+  final share = size.length / 2 / (math.tan(math.pi / 6) * _postReach);
+  return ProvidedLod(const ModelLodInfo(screenSizes: []), shadowLevelOffset: 0, cullScreenSize: share);
+}
+
+/// A road's or junction's still parts, uploaded once a mesh and device.
+typedef _Uploaded = (RoadMeshData, ModelUploader, List<_Piece>);
+
+/// What [mesh] draws that never changes: one mesh of all that lies flat and
+/// one of all that casts shadows (its poles), in a white material, the
+/// colours in their vertices; and one of each part that glows.
+List<_Piece> _piecesOf(Expando<_Uploaded> cache, Object owner, RoadMeshData mesh, RenderProviderContext context) {
+  var pieces = cache[owner];
+  if (pieces == null || !identical(pieces.$1, mesh) || !identical(pieces.$2, context.uploader)) {
+    final plain = <bool, List<RoadMeshPart>>{};
+    final out = <_Piece>[];
+    for (final part in mesh.parts) {
+      if (part.triangleCount == 0) continue;
+      if (part.emissive > 0) {
+        // Its glow is its material's, so it can't share one.
+        out.add((
+          primitive: context.uploader.uploadPrimitive(
+            Shape3DMesh(positions: part.positions, normals: part.normals, uvs: part.uvs, indices: part.indices).toPrimitive(),
+          ),
+          color: part.color,
+          emissive: part.emissive,
+          shadows: part.shadows,
+          lod: null,
+        ));
+      } else {
+        (plain[part.shadows] ??= []).add(part);
+      }
+    }
+    for (final MapEntry(key: shadows, value: parts) in plain.entries) {
+      final primitive = context.uploader.uploadPrimitive(_merged(parts));
+      out.add((
+        primitive: primitive,
+        color: const Color(0xFFFFFFFF),
+        emissive: 0,
+        shadows: shadows,
+        lod: shadows ? _posts(primitive) : null,
+      ));
+    }
+    pieces = cache[owner] = (mesh, context.uploader, out);
   }
-  return parts.$3;
+  return pieces.$3;
 }
 
 /// Draws a [Road3DComponent]: the asphalt, sidewalks, kerbs and markings the
@@ -81,7 +160,6 @@ List<(GpuPrimitive, RoadMeshPart)> _partsOf(Expando<_Uploaded> cache, Object own
 final class RoadRenderProvider extends RenderProvider<Road3DComponent> {
   RoadRenderProvider();
 
-  final _Materials _materials = _Materials();
   final _Lamp _lamp = _Lamp();
   final Expando<_Uploaded> _uploaded = Expando();
 
@@ -93,14 +171,14 @@ final class RoadRenderProvider extends RenderProvider<Road3DComponent> {
     final mesh = road.mesh;
     if (mesh == null) return;
     // The road once, not again each time its lamps go on or off.
-    for (final (primitive, part) in _partsOf(_uploaded, road, mesh, context)) {
-      out.addMesh(primitive, _materials.of(context, part.color, emissive: part.emissive), castShadows: part.shadows);
+    for (final p in _piecesOf(_uploaded, road, mesh, context)) {
+      out.addMesh(p.primitive, _Materials.of(context, p.color, emissive: p.emissive), castShadows: p.shadows, lod: p.lod);
     }
     if (mesh.lamps.isEmpty) return;
     final color = road.lit ? RoadMeshes.streetLit : RoadMeshes.streetDark;
     out.addBatch(
       _lamp.of(context),
-      _materials.of(context, color, emissive: road.lit ? 5 : 0),
+      _Materials.of(context, color, emissive: road.lit ? 5 : 0),
       [for (final slot in mesh.lamps) slot.local],
       castShadows: false,
       maxDistance: 500,
@@ -116,7 +194,6 @@ enum _Walk { stop, walk, dark }
 final class JunctionRenderProvider extends RenderProvider<Junction3DComponent> {
   JunctionRenderProvider();
 
-  final _Materials _materials = _Materials();
   final _Lamp _lamp = _Lamp();
   final Expando<_Uploaded> _uploaded = Expando();
 
@@ -150,8 +227,8 @@ final class JunctionRenderProvider extends RenderProvider<Junction3DComponent> {
     final mesh = junction.mesh;
     if (mesh == null) return;
     // The still parts once, not again each time a light changes.
-    for (final (primitive, part) in _partsOf(_uploaded, junction, mesh, context)) {
-      out.addMesh(primitive, _materials.of(context, part.color, emissive: part.emissive), castShadows: part.shadows);
+    for (final p in _piecesOf(_uploaded, junction, mesh, context)) {
+      out.addMesh(p.primitive, _Materials.of(context, p.color, emissive: p.emissive), castShadows: p.shadows, lod: p.lod);
     }
     if (mesh.lamps.isEmpty) return;
     final quad = _lamp.of(context);
@@ -179,7 +256,7 @@ final class JunctionRenderProvider extends RenderProvider<Junction3DComponent> {
       final color = kind == LampKind.walk
           ? (lit ? RoadMeshes.walkLit[index] : RoadMeshes.walkDark[index])
           : (lit ? RoadMeshes.lampLit[index] : RoadMeshes.lampDark[index]);
-      out.addBatch(quad, _materials.of(context, color, emissive: lit ? 6 : 0), locals, castShadows: false, maxDistance: 400);
+      out.addBatch(quad, _Materials.of(context, color, emissive: lit ? 6 : 0), locals, castShadows: false, maxDistance: 400);
     }
   }
 }
@@ -192,7 +269,6 @@ final class JunctionRenderProvider extends RenderProvider<Junction3DComponent> {
 final class CarLightsRenderProvider extends RenderProvider<TrafficSettings3DComponent> {
   CarLightsRenderProvider();
 
-  final _Materials _materials = _Materials();
   final _Lamp _lamp = _Lamp();
 
   static const Color _head = Color(0xFFFFF4D6), _tail = Color(0xFFFF1E10);
@@ -250,7 +326,7 @@ final class CarLightsRenderProvider extends RenderProvider<TrafficSettings3DComp
     final quad = _lamp.of(context);
     for (final (list, color, glow) in [(heads, _head, 4.0), (tails, _tail, 1.6), (brakes, _tail, 7.0)]) {
       if (list.isEmpty) continue;
-      out.addBatch(quad, _materials.of(context, color, emissive: glow), list, castShadows: false, maxDistance: 300);
+      out.addBatch(quad, _Materials.of(context, color, emissive: glow), list, castShadows: false, maxDistance: 300);
     }
   }
 

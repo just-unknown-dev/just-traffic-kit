@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
+import 'package:just_world_builder_kit/just_world_builder_kit.dart';
 
 import '../network/traffic_agent.dart';
 import '../network/traffic_network.dart';
@@ -51,7 +52,7 @@ class TrafficSystem extends System implements OriginShiftListener {
   TrafficSim? get sim => _sim;
 
   TrafficSim? _sim;
-  Object? _key;
+  final _RoadWatch _roads = _RoadWatch();
   final Map<String, List<Entity>> _pool = {};
   final List<Entity> _cars = [];
   double _tick = 0;
@@ -118,9 +119,9 @@ class TrafficSystem extends System implements OriginShiftListener {
 
   @override
   void onOriginShift(Vector3 by) {
-    _sim?.network.shift(by);
     // Its roads moved with the world: the same network still.
-    if (_sim != null) _key = TrafficNetwork.keyOf(world);
+    _sim?.network.shift(by);
+    _roads.shift(by);
   }
 
   TrafficSettings3DComponent? get _settings {
@@ -141,8 +142,8 @@ class TrafficSystem extends System implements OriginShiftListener {
 
   @override
   void update(double deltaTime) {
-    final key = TrafficNetwork.keyOf(world);
-    if (_sim == null || key != _key) {
+    _forgetDestroyed();
+    if (_roads.changed(world, paused: deltaTime <= 0) || _sim == null) {
       final g = TrafficNetwork.gather(world);
       for (final e in [..._cars]) {
         _letGo(e);
@@ -150,7 +151,6 @@ class TrafficSystem extends System implements OriginShiftListener {
       final settings = _settings;
       final net = TrafficNetwork.build(roads: g.roads, junctions: g.junctions, side: g.side)..key = g.key;
       _sim = TrafficSim(net, random: math.Random(settings?.seed ?? 1))..onHorn = _honk;
-      _key = g.key;
       _filled = false;
       _buildMeshes(net);
     }
@@ -190,6 +190,20 @@ class TrafficSystem extends System implements OriginShiftListener {
       _manage(sim);
     }
   }
+
+  /// Lets go of cars whose entities someone destroyed: a wreck a game took
+  /// away, a level cleared.
+  void _forgetDestroyed() {
+    if (_cars.every(_isAlive)) return;
+    _cars.removeWhere((e) => !e.isAlive);
+    final sim = _sim;
+    if (sim == null) return;
+    for (final car in [...sim.cars]) {
+      if (!(car.entity?.isAlive ?? true)) sim.remove(car);
+    }
+  }
+
+  static bool _isAlive(Entity e) => e.isAlive;
 
   bool _lightsOn = false, _litBefore = false;
 
@@ -398,7 +412,7 @@ class TrafficSystem extends System implements OriginShiftListener {
     if (prefab == null) return null;
     final library = world.context.prefabLibrary;
     Entity? e;
-    final pooled = _pool[prefab];
+    final pooled = _pool[prefab]?..removeWhere((e) => !e.isAlive);
     if (pooled != null && pooled.isNotEmpty) {
       e = pooled.removeLast();
       e.isActive = true;
@@ -736,4 +750,99 @@ class TrafficSystem extends System implements OriginShiftListener {
     return math.sqrt(dx * dx + dz * dz);
   }
 
+}
+
+/// Watches a world's roads and junctions for changes, a few each step:
+/// a street edited while the game runs is seen within half a second, and at
+/// once while it is paused (an editor's work).
+final class _RoadWatch {
+  /// How many steps looking at every road takes.
+  static const int _steps = 30;
+
+  static const List<List<Type>> _queries = [
+    [Road3DComponent, Spline3DComponent, TransformComponent],
+    [Junction3DComponent, TransformComponent],
+  ];
+
+  final List<_Seen> _seen = [];
+  DrivingSide? _side;
+  int _at = 0, _version = -1;
+
+  /// The roads moved with the world, by [by]: nothing changed.
+  void shift(Vector3 by) {
+    for (final s in _seen) {
+      s
+        ..x -= by.x
+        ..y -= by.y
+        ..z -= by.z;
+    }
+  }
+
+  /// Whether [world]'s roads changed since they were last taken in; they
+  /// are again when so.
+  bool changed(World world, {required bool paused}) {
+    // One come, gone, switched on or off.
+    var version = 0;
+    for (final q in _queries) {
+      version = math.max(version, world.queryVersion(q));
+    }
+    if (version == _version && _sideOf(world) == _side && !_differs(all: paused)) return false;
+    _version = version;
+    _side = _sideOf(world);
+    _at = 0;
+    _seen.clear();
+    for (final q in _queries) {
+      for (final e in world.query(q)) {
+        _seen.add(_Seen(e));
+      }
+    }
+    return true;
+  }
+
+  bool _differs({required bool all}) {
+    if (_seen.isEmpty) return false;
+    final looks = all ? _seen.length : math.min(_seen.length, _seen.length ~/ _steps + 1);
+    for (var i = 0; i < looks; i++) {
+      if (_at >= _seen.length) _at = 0;
+      if (_seen[_at++].differs) return true;
+    }
+    return false;
+  }
+
+  static DrivingSide _sideOf(World world) {
+    for (final e in world.query(const [TrafficSettings3DComponent])) {
+      return e.getComponent<TrafficSettings3DComponent>()!.drivingSide;
+    }
+    return DrivingSide.right;
+  }
+}
+
+/// A road or a junction as it was when last taken in.
+final class _Seen {
+  _Seen(this.entity) : key = _keyOf(entity) {
+    final t = entity.getComponent<TransformComponent>()!;
+    x = t.position.x;
+    y = t.position.y;
+    z = t.position.z;
+  }
+
+  final Entity entity;
+  final Object key;
+  double x = 0, y = 0, z = 0;
+
+  bool get differs {
+    final t = entity.getComponent<TransformComponent>();
+    if (t == null) return true;
+    final p = t.position;
+    return p.x != x || p.y != y || p.z != z || _keyOf(entity) != key;
+  }
+
+  /// All that makes it what it is, but where it stands.
+  static Object _keyOf(Entity e) {
+    final t = e.getComponent<TransformComponent>()!;
+    final road = e.getComponent<Road3DComponent>();
+    // A junction's turn and scale change nothing of its roads.
+    if (road == null) return e.getComponent<Junction3DComponent>()?.junctionKey ?? 0;
+    return (road.roadKey, e.getComponent<Spline3DComponent>()?.shapeKey, t.eulerX, t.eulerY, t.angle, t.scale.x, t.scale.y, t.scale.z);
+  }
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_traffic_kit/just_traffic_kit.dart';
+import 'package:just_world_builder_kit/just_world_builder_kit.dart';
 
 import 'sim_test.dart' show grid;
 
@@ -27,6 +28,45 @@ TrafficJunctionInput junction(Vector3 at, {JunctionControl control = JunctionCon
 
 void main() {
   final o = Vector3.zero();
+
+  test('a straight street is a few cross-sections, a bend as many as it needs', () {
+    final world = World(context: EngineContext(extensions: [BuiltInComponents.extension])..install(TrafficKit.extension))..initialize();
+    addTearDown(world.dispose);
+    TrafficRoadInput of(List<Vector3> points) {
+      final e = world.createEntityWithComponents([
+        TransformComponent(position: Vector3(10, 0, 0)),
+        Spline3DComponent(points: [for (final p in points) SplinePoint(position: p)]),
+        Road3DComponent(),
+      ]);
+      return TrafficNetwork.gather(world).roads.firstWhere((r) => identical(r.entity, e));
+    }
+
+    final straight = of([o, Vector3(100, -2, 0), Vector3(200, -4, 0)]);
+    expect(straight.positions.length, lessThanOrEqualTo(7));
+    expect(straight.positions.first.distanceTo(Vector3(10, 0, 0)), lessThan(1e-9));
+    expect(straight.positions.last.distanceTo(Vector3(210, -4, 0)), lessThan(1e-9));
+    for (var i = 1; i < straight.positions.length; i++) {
+      expect(straight.positions[i].distanceTo(straight.positions[i - 1]), lessThanOrEqualTo(48));
+    }
+
+    final spline = [o, Vector3(60, 0, 30), Vector3(80, 0, 90)];
+    final bend = of(spline);
+    expect(bend.rights, hasLength(bend.positions.length));
+    expect(bend.positions.length, greaterThan(15));
+    // Every point the spline has is on it still.
+    final path = SplinePath.of(Spline3DComponent(points: [for (final p in spline) SplinePoint(position: p)]), perSegment: 12);
+    for (final q in path.positions) {
+      final p = q + Vector3(10, 0, 0);
+      var nearest = double.infinity;
+      for (var i = 1; i < bend.positions.length; i++) {
+        final a = bend.positions[i - 1], way = bend.positions[i] - a;
+        final t = ((p - a).dot(way) / way.lengthSquared).clamp(0.0, 1.0);
+        nearest = math.min(nearest, p.distanceTo(a + way * t));
+      }
+      expect(nearest, lessThan(1.1e-3));
+    }
+  });
+
   group('a crossing of two streets', () {
     TrafficNetwork cross({JunctionControl control = JunctionControl.auto, DrivingSide side = DrivingSide.right, int lanes = 1}) {
       Road3DComponent r() => Road3DComponent(lanesForward: lanes, lanesBackward: lanes);

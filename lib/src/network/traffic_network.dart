@@ -446,6 +446,7 @@ final class TrafficNetwork {
         m.transformDirectionInto(right, w);
         rights.add(w..normalize());
       }
+      _thin(positions, rights);
       roads.add(TrafficRoadInput(entity: e, road: road, positions: positions, rights: rights, closed: spline.closed));
     }
     for (final e in world.query(const [Junction3DComponent, TransformComponent])) {
@@ -461,6 +462,45 @@ final class TrafficNetwork {
       junctions.add(TrafficJunctionInput(entity: e, junction: j, centre: Vector3.copy(t.position)));
     }
     return (roads: roads, junctions: junctions, side: side, key: keyOf(world));
+  }
+
+  /// Leaves out the points a straight stretch does without: a straight
+  /// street is a few cross-sections to mesh, drive and collide with, not
+  /// twelve for each of its spline's segments.
+  static void _thin(List<Vector3> points, List<Vector3> rights) {
+    const off = 1e-3, turn = 1e-3, longest = 48.0;
+    final n = points.length;
+    if (n < 3) return;
+    // Whether every point between [a] and [b] lies on the line from one to
+    // the other, its cross-section turned as theirs.
+    bool straight(int a, int b) {
+      final from = points[a], way = points[b] - from;
+      final length = way.length;
+      if (length > longest || length < 1e-6) return false;
+      way.scale(1 / length);
+      final p = Vector3.zero();
+      for (var i = a + 1; i <= b; i++) {
+        if ((rights[i].x - rights[a].x).abs() > turn || (rights[i].y - rights[a].y).abs() > turn || (rights[i].z - rights[a].z).abs() > turn) return false;
+        p
+          ..setFrom(points[i])
+          ..sub(from);
+        final along = p.dot(way);
+        p.setValues(p.x - way.x * along, p.y - way.y * along, p.z - way.z * along);
+        if (p.length > off) return false;
+      }
+      return true;
+    }
+
+    var kept = 1, a = 0;
+    for (var b = 2; b <= n; b++) {
+      if (b < n && straight(a, b)) continue;
+      a = b - 1;
+      points[kept] = points[a];
+      rights[kept] = rights[a];
+      kept++;
+    }
+    points.length = kept;
+    rights.length = kept;
   }
 
   static List<Object> _transformKey(TransformComponent t) => [
@@ -515,6 +555,20 @@ final class TrafficNetwork {
     for (final input in junctions) {
       net.junctions.add(TrafficJunction._(net.junctions.length, input.entity, input.junction, Vector3.copy(input.centre)));
     }
+    // Each by the squares its reach covers, so a road's end is held against
+    // those near it only.
+    const cell = 32.0;
+    double reachOf(TrafficJunction j) => math.max(j.comp!.radius, 5.0);
+    final near = <(int, int), List<TrafficJunction>>{};
+    for (final j in net.junctions) {
+      if (j.deadEnd || j.comp == null) continue;
+      final reach = reachOf(j), c = j.centre;
+      for (var x = ((c.x - reach) / cell).floor(); x <= ((c.x + reach) / cell).floor(); x++) {
+        for (var z = ((c.z - reach) / cell).floor(); z <= ((c.z + reach) / cell).floor(); z++) {
+          (near[(x, z)] ??= []).add(j);
+        }
+      }
+    }
     final loose = <(TrafficRoad, bool)>[];
     final p = Vector3.zero(), r = Vector3.zero();
     for (final road in net.roads) {
@@ -523,11 +577,9 @@ final class TrafficNetwork {
         road.frameAt(atEnd ? road.length : 0, p, r);
         TrafficJunction? best;
         var bestD = double.infinity;
-        for (final j in net.junctions) {
-          if (j.deadEnd || j.comp == null) continue;
-          final reach = math.max(j.comp!.radius, 5.0);
+        for (final j in near[((p.x / cell).floor(), (p.z / cell).floor())] ?? const <TrafficJunction>[]) {
           final d = _level(p, j.centre);
-          if (d <= reach && d < bestD) {
+          if (d <= reachOf(j) && d < bestD) {
             best = j;
             bestD = d;
           }
@@ -569,9 +621,15 @@ final class TrafficNetwork {
       }
     }
     // Each junction's box, and its roads trimmed to it.
+    final endsAt = <TrafficJunction, List<(TrafficRoad, bool)>>{};
+    for (final road in net.roads) {
+      for (final (j, atEnd) in [(road.startJunction, false), (road.endJunction, true)]) {
+        if (j != null) (endsAt[j] ??= []).add((road, atEnd));
+      }
+    }
     for (final j in net.junctions) {
-      final ends = _endsAt(net, j);
-      if (ends.isEmpty) continue;
+      final ends = endsAt[j];
+      if (ends == null) continue;
       var box = 0.0, crosswalk = 0.0;
       for (final (road, atEnd) in ends) {
         box = math.max(box, road.comp.halfAsphalt);
@@ -649,13 +707,6 @@ final class TrafficNetwork {
     final dx = a.x - b.x, dz = a.z - b.z;
     return math.sqrt(dx * dx + dz * dz);
   }
-
-  static List<(TrafficRoad, bool)> _endsAt(TrafficNetwork net, TrafficJunction j) => [
-    for (final road in net.roads) ...[
-      if (identical(road.startJunction, j)) (road, false),
-      if (identical(road.endJunction, j)) (road, true),
-    ],
-  ];
 
   /// How far along [road] it leaves the circle of [radius] round [centre]
   /// (from its end when [fromEnd]).
@@ -989,6 +1040,7 @@ final class TrafficNetwork {
   /// Where [j]'s connections cross or merge, and who gives way.
   static void _conflicts(TrafficJunction j, DrivingSide side) {
     final cs = j.connections;
+    final boxes = [for (final c in cs) _boxOf(c)];
     for (var x = 0; x < cs.length; x++) {
       for (var y = x + 1; y < cs.length; y++) {
         final a = cs[x], b = cs[y];
@@ -1000,7 +1052,7 @@ final class TrafficNetwork {
           at = math.max(0, a.length - 1);
           otherAt = math.max(0, b.length - 1);
         } else {
-          final hit = _meet(a, b);
+          final hit = _meet(a, b, boxes[x], boxes[y]);
           if (hit == null) continue;
           (at, otherAt) = hit;
         }
@@ -1010,17 +1062,42 @@ final class TrafficNetwork {
     }
   }
 
-  /// Where [a] and [b] cross (level), or first come within 2 m of each
-  /// other: how far along each.
-  static (double, double)? _meet(TrafficPath a, TrafficPath b) {
+  /// How near two paths' middles come for them to be in each other's way.
+  static const double _meetReach = 2;
+
+  /// The level box round [path], all of it.
+  static (double, double, double, double) _boxOf(TrafficPath path) {
+    final p = path.points;
+    var x0 = double.infinity, z0 = double.infinity, x1 = double.negativeInfinity, z1 = double.negativeInfinity;
+    for (var i = 0; i + 2 < p.length; i += 3) {
+      x0 = math.min(x0, p[i]);
+      x1 = math.max(x1, p[i]);
+      z0 = math.min(z0, p[i + 2]);
+      z1 = math.max(z1, p[i + 2]);
+    }
+    return (x0, z0, x1, z1);
+  }
+
+  /// Where [a] and [b], in the boxes [boxA] and [boxB], cross (level), or
+  /// first come within 2 m of each other: how far along each.
+  static (double, double)? _meet(TrafficPath a, TrafficPath b, (double, double, double, double) boxA, (double, double, double, double) boxB) {
+    const reach = _meetReach;
+    final (ax0, az0, ax1, az1) = boxA;
+    final (bx0, bz0, bx1, bz1) = boxB;
+    if (ax0 - reach > bx1 || bx0 - reach > ax1 || az0 - reach > bz1 || bz0 - reach > az1) return null;
     final pa = a.points, pb = b.points;
     final na = a.pointCount, nb = b.pointCount;
     var close = double.infinity;
     (double, double)? closest;
     for (var i = 0; i < na - 1; i++) {
       final ax = pa[i * 3], az = pa[i * 3 + 2], bx = pa[i * 3 + 3], bz = pa[i * 3 + 5];
+      // Nothing outside this can meet it, or come near enough to matter.
+      final x0 = (ax < bx ? ax : bx) - reach, x1 = (ax < bx ? bx : ax) + reach;
+      final z0 = (az < bz ? az : bz) - reach, z1 = (az < bz ? bz : az) + reach;
+      if (x0 > bx1 || x1 < bx0 || z0 > bz1 || z1 < bz0) continue;
       for (var k = 0; k < nb - 1; k++) {
         final cx = pb[k * 3], cz = pb[k * 3 + 2], dx = pb[k * 3 + 3], dz = pb[k * 3 + 5];
+        if ((cx < x0 && dx < x0) || (cx > x1 && dx > x1) || (cz < z0 && dz < z0) || (cz > z1 && dz > z1)) continue;
         final rX = bx - ax, rZ = bz - az, sX = dx - cx, sZ = dz - cz;
         final den = rX * sZ - rZ * sX;
         if (den.abs() > 1e-12) {
@@ -1041,7 +1118,7 @@ final class TrafficNetwork {
         }
       }
     }
-    return close < 2.0 * 2.0 ? closest : null;
+    return close < reach * reach ? closest : null;
   }
 
   static (double, double) _segPoint(double px, double pz, double ax, double az, double bx, double bz) {
