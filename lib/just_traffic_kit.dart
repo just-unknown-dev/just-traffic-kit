@@ -6,6 +6,7 @@ library;
 export 'src/network/traffic_agent.dart';
 export 'src/network/traffic_network.dart';
 export 'src/network/traffic_path.dart';
+export 'src/network/traffic_route.dart';
 export 'src/network/traffic_signals.dart';
 export 'src/roads/road_drawing.dart';
 export 'src/roads/traffic_components.dart';

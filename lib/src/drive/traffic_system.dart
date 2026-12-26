@@ -7,6 +7,7 @@ import 'package:just_world_builder_kit/just_world_builder_kit.dart';
 import '../network/traffic_agent.dart';
 import '../network/traffic_network.dart';
 import '../network/traffic_path.dart';
+import '../network/traffic_route.dart';
 import '../render/road_mesh.dart';
 import '../roads/traffic_components.dart';
 import 'traffic_cars.dart';
@@ -24,7 +25,7 @@ typedef TrafficView = ({Vector3 position, Vector3 forward});
 ///
 /// The player is the first `StreamingSourceComponent`, else [focus]; out of
 /// [view] is where cars spawn (and go) unseen.
-class TrafficSystem extends System implements OriginShiftListener {
+class TrafficSystem extends System implements OriginShiftListener, MapRouter {
   /// A system at [quality].
   TrafficSystem({this.focus, this.view, this.quality = TrafficQuality.desktop}) {
     priority = SystemPriorities.playerControl;
@@ -101,11 +102,22 @@ class TrafficSystem extends System implements OriginShiftListener {
   Iterable<Entity> get entities => const [];
 
   @override
-  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+  void onAddedToWorld() {
+    world.floatingOrigin.addListener(this);
+    // The map shows the way along these roads, unless the game has a way of
+    // its own.
+    world.guide.router ??= this;
+  }
+
+  /// The quickest way to drive, for the map (`world.guide`); see
+  /// [TrafficRouting.route].
+  @override
+  List<Vector3>? routeBetween(Vector3 from, Vector3 to, {Vector3? going}) => network?.route(from, to, going: going)?.points();
 
   @override
   void onRemovedFromWorld() {
     world.floatingOrigin.removeListener(this);
+    if (identical(world.guide.router, this)) world.guide.router = null;
     for (final e in [..._cars]) {
       _letGo(e, destroy: true);
     }
@@ -151,6 +163,7 @@ class TrafficSystem extends System implements OriginShiftListener {
       final settings = _settings;
       final net = TrafficNetwork.build(roads: g.roads, junctions: g.junctions, side: g.side)..key = g.key;
       _sim = TrafficSim(net, random: math.Random(settings?.seed ?? 1))..onHorn = _honk;
+      world.guide.refresh();
       _filled = false;
       _buildMeshes(net);
     }

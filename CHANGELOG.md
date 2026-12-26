@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Requires just_game_engine 2.3.0.
+
+### Added
+
+- `TrafficNetwork.route`: the quickest way to drive between two places, by the lanes and turns there are, as a `TrafficRoute`. The engine's map shows it: `TrafficSystem` is the `MapRouter` of `world.guide`, so a waypoint on the map gets a way along the roads. In a city of 1,200 roads it takes 2 ms.
+
 ### Changed
 
 - A road or a junction is one draw, and one for its shadow, however many colours it has: they are in its vertices. Until now each colour was a draw of its own.
