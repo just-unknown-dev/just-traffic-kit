@@ -20,6 +20,7 @@ Requires just_game_engine 2.3.0.
 
 - Cars someone else destroyed (a level cleared, a game that took a wreck away) are let go: they were taken out of the pool and spawned again, or driven on, and that threw.
 - A road moved in the same step as the floating origin is built again.
+- The cars are there as a level begins. Their prefabs and models are read with it, by `SceneLoader.loadAsset` and as the editor opens the scene; they were read once the level played. `TrafficKit.ready` reads the models too, for a level made in code.
 
 ## 0.2.0-beta.1
 

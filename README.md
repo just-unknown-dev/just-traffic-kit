@@ -9,8 +9,9 @@ final engine = Engine(config: EngineConfig(
 ));
 await engine.initialize();
 TrafficKit.systems(engine).forEach(engine.world.addSystem);
+// Reads the cars the level will spawn with it. For a level made in code,
+// await TrafficKit.ready(engine.world) once it is.
 await SceneLoader.loadAsset(engine.world, 'assets/scenes/city.scene.json');
-await TrafficKit.ready(engine.world); // reads the cars' prefabs
 ```
 
 The app builds Jolt (`hooks: user_defines: just_jolt: build: true`).

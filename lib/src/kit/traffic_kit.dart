@@ -23,7 +23,6 @@ import '../roads/traffic_components.dart';
 /// await engine.initialize();
 /// TrafficKit.systems(engine).forEach(engine.world.addSystem);
 /// await SceneLoader.loadAsset(engine.world, 'assets/scenes/city.scene.json');
-/// await TrafficKit.ready(engine.world);
 /// ```
 ///
 /// The app builds Jolt (`hooks: user_defines: just_jolt: build: true`):
@@ -57,15 +56,17 @@ abstract final class TrafficKit {
     ),
   ];
 
-  /// Reads every vehicle prefab [world]'s traffic spawns from, so its first
-  /// cars come at once. Await it after loading a level.
-  static Future<void> ready(World world) async {
-    final library = world.context.prefabLibrary;
-    final paths = <String>{
-      for (final e in world.query(const [TrafficSettings3DComponent]))
-        for (final v in e.getComponent<TrafficSettings3DComponent>()!.vehicles) v.prefab,
-    };
-    await library.loadAll(paths);
+  /// Reads every vehicle [world]'s traffic spawns, its prefab and its
+  /// models, so the first cars come at once. `SceneLoader.loadAsset` does it
+  /// for a level from a file; await this for one made in code.
+  static Future<void> ready(World world) => world.context.sceneNeeds.loadFor(world);
+
+  // What a level's traffic will spawn, read as the level loads.
+  static void _needs(TrafficSettings3DComponent settings, SceneNeeds needs) {
+    if (!settings.enabled) return;
+    for (final v in settings.vehicles) {
+      if (v.weight > 0 && v.prefab.isNotEmpty) needs.prefabs.add(v.prefab);
+    }
   }
 
   /// How they are saved, loaded and shown.
@@ -332,6 +333,7 @@ final class _TrafficExtension implements RefreshableExtension {
       ..register(RoadRenderProvider())
       ..register(JunctionRenderProvider())
       ..register(CarLightsRenderProvider());
+    context.sceneNeeds.register<TrafficSettings3DComponent>(TrafficKit._needs);
   }
 
   @override
