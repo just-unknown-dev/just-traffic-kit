@@ -82,8 +82,10 @@ final class RoadMeshPart {
   }
 
   /// A triangle wound so the renderer sees its front from the side its
-  /// normal faces: in the engine's axes (+Y down) that is the winding whose
-  /// right-handed normal points the other way.
+  /// normal faces: the winding whose right-handed normal points the same
+  /// way, as the engine's `MeshBuilder` winds its shapes. (Wound the other
+  /// way, the double-sided road draws its back face from above: lit from
+  /// below, it gets no sun and so shows no shadows.)
   void _tri(int a, int b, int c) {
     final p = _p, n = _n;
     final ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
@@ -91,7 +93,7 @@ final class RoadMeshPart {
     final vx = p[c * 3] - ax, vy = p[c * 3 + 1] - ay, vz = p[c * 3 + 2] - az;
     final gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
     final facing = gx * n[a * 3] + gy * n[a * 3 + 1] + gz * n[a * 3 + 2];
-    if (facing > 0) {
+    if (facing < 0) {
       _i.add3(a, c, b);
     } else {
       _i.add3(a, b, c);
@@ -213,13 +215,11 @@ final class RoadMeshData {
       for (var k = 0; k < p._p.length; k++) {
         pos[at++] = p._p[k];
       }
-      // Wound the other way round from the drawn mesh: physics reads a
-      // triangle's front the other way, and a wheel's ground test ignores
-      // back faces (a road wound as drawn lets wheels fall through it).
-      for (var t = 0; t < p._i.length; t += 3) {
-        idx[to++] = base + p._i[t];
-        idx[to++] = base + p._i[t + 2];
-        idx[to++] = base + p._i[t + 1];
+      // Wound as drawn: physics reads a triangle's front as the renderer
+      // does, and a wheel's ground test ignores back faces (a road wound
+      // the other way lets wheels fall through it).
+      for (var k = 0; k < p._i.length; k++) {
+        idx[to++] = base + p._i[k];
       }
     }
     solid = SolidMesh(pos, idx);

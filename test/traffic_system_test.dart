@@ -265,22 +265,47 @@ void main() {
     expect(road.mesh, isNotNull);
     expect(road.mesh!.triangleCount, greaterThan(100));
     expect(road.solidParts, isNotEmpty);
-    // Every flat face wound to face up, as the renderer reads it (+Y down:
-    // its right-handed normal points down, +Y); a face wound the other way
-    // draws as a back face, lit from below.
+    // Every face wound to face along its normal, as the renderer reads it
+    // (its right-handed normal points the way it faces, as the engine's
+    // MeshBuilder winds shapes; the flat ones up, -Y). A face wound the
+    // other way draws as a back face, lit from below: no sun, so no
+    // shadows on it.
     for (final mesh in [road.mesh!, world.query(const [Junction3DComponent]).first.getComponent<Junction3DComponent>()!.mesh!]) {
+      var flat = 0;
       for (final part in mesh.parts) {
         final p = part.positions, n = part.normals, ix = part.indices;
         for (var t = 0; t < ix.length; t += 3) {
           final a = ix[t], b = ix[t + 1], c = ix[t + 2];
-          if (n[a * 3 + 1] > -0.99) continue; // not a flat face
-          final ux = p[b * 3] - p[a * 3], uz = p[b * 3 + 2] - p[a * 3 + 2];
-          final vx = p[c * 3] - p[a * 3], vz = p[c * 3 + 2] - p[a * 3 + 2];
-          final gy = uz * vx - ux * vz;
-          expect(gy, greaterThanOrEqualTo(-1e-9), reason: 'a ${part.color} face wound the wrong way');
+          final u = Vector3(p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]);
+          final v = Vector3(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]);
+          final g = u.cross(v);
+          expect(g.dot(Vector3(n[a * 3], n[a * 3 + 1], n[a * 3 + 2])), greaterThanOrEqualTo(-1e-9), reason: 'a ${part.color} face wound the wrong way');
+          if (n[a * 3 + 1] < -0.99) {
+            flat++;
+            expect(g.y, lessThanOrEqualTo(1e-9), reason: 'a flat ${part.color} face must face up');
+          }
         }
       }
+      expect(flat, greaterThan(0));
     }
+    // What physics collides with faces up too: a wheel's ground test
+    // ignores back faces.
+    final solid = road.mesh!.solid;
+    var up = 0;
+    for (var t = 0; t < solid.indices.length; t += 3) {
+      final p = solid.positions, ix = solid.indices;
+      final a = ix[t], b = ix[t + 1], c = ix[t + 2];
+      final u = Vector3(p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]);
+      final v = Vector3(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]);
+      final g = u.cross(v);
+      if (g.lengthSquared < 1e-12) continue;
+      g.normalize();
+      if (g.y.abs() > 0.99) {
+        expect(g.y, lessThan(0), reason: 'a flat solid face must face up');
+        up++;
+      }
+    }
+    expect(up, greaterThan(0));
     final junctions = [for (final e in world.query(const [Junction3DComponent])) e.getComponent<Junction3DComponent>()!];
     // A corner of a 1 x 1 city has two roads: a bend, nothing to signal.
     expect(junctions.every((j) => j.mesh != null), isTrue);

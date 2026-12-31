@@ -88,8 +88,9 @@ final class _Lamp {
         positions: Float32List.fromList([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]),
         normals: Float32List.fromList([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
         uvs: Float32List.fromList([0, 0, 1, 0, 1, 1, 0, 1]),
-        // Its front towards +Z (wound as the engine's axes want it).
-        indices: Uint32List.fromList([0, 2, 1, 0, 3, 2]),
+        // Its front towards +Z: its right-handed normal +Z, as the
+        // engine's MeshBuilder winds a face.
+        indices: Uint32List.fromList([0, 1, 2, 0, 2, 3]),
       ).toPrimitive(),
     );
   }
