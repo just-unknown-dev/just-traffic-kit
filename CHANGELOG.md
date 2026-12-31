@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-beta.1
 
-Requires just_game_engine 2.3.0.
+Requires just_game_engine ^2.3.0 and just_world_builder_kit ^0.5.0-beta.1.
 
 ### Added
 
+- `CarLights3DComponent`: where a car's head and tail lights are and how big they glow (the left ones; the right ones mirror them). A car whose lamps sit back from the ends of its collider (a rounded nose, lamps in the wings) carries one in its prefab. Without it they go at the ends of its collider's box, as before.
 - `TrafficNetwork.route`: the quickest way to drive between two places, by the lanes and turns there are, as a `TrafficRoute`. The engine's map shows it: `TrafficSystem` is the `MapRouter` of `world.guide`, so a waypoint on the map gets a way along the roads. In a city of 1,200 roads it takes 2 ms.
 
 ### Changed
@@ -18,22 +19,11 @@ Requires just_game_engine 2.3.0.
 
 ### Fixed
 
+- Roads, junctions and sidewalks take the sun and its shadows. Their triangles were wound back to front for the renderer (its front is the side a triangle's right-handed normal points to, as the engine's `MeshBuilder` winds shapes), so the double-sided road was drawn from its back: lit from below, it got no sun, and no building, tree, car or person cast a shadow on it. The lamps' quads are wound the same way now too. What physics collides with is unchanged.
+- Cars on physics no longer cut their turns. They steered by pure pursuit from their middle, a formula for the rear axle, so their backs swung in: 0.7 m into a right turn at a 4 m kerb corner, a long car's side over the kerb and into people waiting there. They steer from the rear axle now (`TrafficCar3DComponent.rearAxle`, from the wheeled vehicle's rear wheels): 0.1 m in a right turn, nothing in a left one.
 - Cars someone else destroyed (a level cleared, a game that took a wreck away) are let go: they were taken out of the pool and spawned again, or driven on, and that threw.
 - A road moved in the same step as the floating origin is built again.
 - The cars are there as a level begins. Their prefabs and models are read with it, by `SceneLoader.loadAsset` and as the editor opens the scene; they were read once the level played. `TrafficKit.ready` reads the models too, for a level made in code.
-
-## 0.2.0-beta.1
-
-Requires just_world_builder_kit ^0.4.0-beta.1.
-
-### Added
-
-- `CarLights3DComponent`: where a car's head and tail lights are and how big they glow (the left ones; the right ones mirror them). A car whose lamps sit back from the ends of its collider (a rounded nose, lamps in the wings) carries one in its prefab. Without it they go at the ends of its collider's box, as before.
-
-### Fixed
-
-- Roads, junctions and sidewalks take the sun and its shadows. Their triangles were wound back to front for the renderer (its front is the side a triangle's right-handed normal points to, as the engine's `MeshBuilder` winds shapes), so the double-sided road was drawn from its back: lit from below, it got no sun, and no building, tree, car or person cast a shadow on it. The lamps' quads are wound the same way now too. What physics collides with is unchanged.
-- Cars on physics no longer cut their turns. They steered by pure pursuit from their middle, a formula for the rear axle, so their backs swung in: 0.7 m into a right turn at a 4 m kerb corner, a long car's side over the kerb and into people waiting there. They steer from the rear axle now (`TrafficCar3DComponent.rearAxle`, from the wheeled vehicle's rear wheels): 0.1 m in a right turn, nothing in a left one.
 
 ## 0.1.0-beta.1
 

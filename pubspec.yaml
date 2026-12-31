@@ -13,9 +13,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  just_game_engine: ^2.1.0
+  just_game_engine: ^2.3.0
   # Roads are the world builder kit's splines (and its spline tools draw them).
-  just_world_builder_kit: ^0.4.0-beta.1
+  just_world_builder_kit: ^0.5.0-beta.1
   # The editor's Traffic designer (package:just_traffic_kit/editor.dart).
   just_editor_core: ^0.2.0
   just_signals: ^2.0.0
